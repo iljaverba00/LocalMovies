@@ -9,7 +9,7 @@ import { createSessions } from './sessions.js'
 import { createSubtitleExtractor } from './subtitles.js'
 
 const root = path.resolve(import.meta.dirname, '../..')
-const port = Number(process.env.PORT) || 3000
+const port = Number(process.env.PORT) || 80
 const defaultDir = path.join(root, 'movies')
 const moviesDir = path.resolve(root, process.env.MOVIES_DIR || defaultDir)
 if (moviesDir === defaultDir) await mkdir(defaultDir, { recursive: true })
@@ -56,7 +56,7 @@ app.listen(port, '0.0.0.0', (error) => {
   console.log('Open on your TV:')
   for (const address of Object.values(networkInterfaces()).flat()) {
     if (address.family === 'IPv4' && !address.internal) {
-      console.log(`  http://${address.address}:${port}`)
+      console.log(`  http://${address.address}${port === 80 ? '' : `:${port}`}`)
     }
   }
 })

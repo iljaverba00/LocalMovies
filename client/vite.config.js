@@ -10,6 +10,6 @@ export default defineConfig({
   ],
   server: {
     host: true,
-    proxy: { '/api': `http://localhost:${process.env.PORT || 3000}` },
+    proxy: { '/api': `http://localhost:${process.env.PORT || 80}` },
   },
 })
