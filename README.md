@@ -28,8 +28,8 @@ Only `.mkv` files are listed. The server (with a bundled ffmpeg) repackages them
 - If the TV can decode the video (H.264, HEVC, AV1...), it is sent untouched, in original quality.
 - Otherwise it is converted to H.264, up to 1080p, on the graphics chip when possible.
 - **Audio & subtitles** in the player switches between the tracks inside the movie, `.srt`/`.vtt`
-  files next to it, and quality. English is the default for both; your choice is remembered
-  for the next movie.
+  files next to it, quality, and subtitle size (Min, Mid or Max). English and Mid are the
+  defaults; your languages and subtitle size are remembered for the next movie.
 
 Image-based subtitles (PGS, VobSub) are not supported, only text ones (SRT, ASS).
 

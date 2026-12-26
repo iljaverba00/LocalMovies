@@ -253,6 +253,9 @@ h1, h2, p { margin: 0; }
   pointer-events: none;
 }
 .subtitles.raised { bottom: 10.5rem; }
+/* Relative to the size for the screen, which .subtitles sets */
+.subtitles.size-mid span { font-size: 1.2em; }
+.subtitles.size-max span { font-size: 1.5em; }
 
 .icon { display: block; width: 1.6rem; height: 1.6rem; fill: currentColor; flex-shrink: 0; }
 .icon-button {

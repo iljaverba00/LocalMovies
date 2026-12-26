@@ -1,6 +1,6 @@
-// Remembers the chosen languages for the next movie.
+// Remembers the chosen languages and subtitle size for the next movie.
 const KEY = 'local-movies'
-const DEFAULTS = { audio: 'en', subtitles: 'en' }
+const DEFAULTS = { audio: 'en', subtitles: 'en', subtitleSize: 'mid' }
 
 function read() {
   try {

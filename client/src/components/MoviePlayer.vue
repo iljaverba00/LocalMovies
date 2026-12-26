@@ -40,6 +40,13 @@ const { time, duration, loading, paused, error, mode, quality, audio, info } = p
 const subtitles = useSubtitles(props.movie, time)
 const { track: subtitleTrack, text: subtitleText, failed: subtitlesFailed } = subtitles
 
+const subtitleSizes = [
+  { value: 'min', label: 'Min' },
+  { value: 'mid', label: 'Mid' },
+  { value: 'max', label: 'Max' },
+]
+const subtitleSize = ref(preferences.subtitleSize)
+
 const message = computed(() => (infoError.value ? 'Cannot read this movie.' : error.value))
 const shownTime = computed(() => (scrub.value ? scrub.value.to : time.value))
 const percent = computed(() => (duration.value ? (shownTime.value / duration.value) * 100 : 0))
@@ -195,6 +202,11 @@ function chooseAudio(track) {
 function chooseSubtitles(track) {
   if (!track || track.language) setPreference('subtitles', track ? track.language : null)
   subtitles.select(track ? track.id : null)
+}
+
+function chooseSubtitleSize(size) {
+  setPreference('subtitleSize', size)
+  subtitleSize.value = size
 }
 
 function focusOption(element) {
@@ -364,7 +376,7 @@ onBeforeUnmount(() => {
     ></video>
     <div class="picture" @click="onVideoClick" v-on="picture.handlers"></div>
 
-    <div v-if="subtitleText" class="subtitles" :class="{ raised: controls }">
+    <div v-if="subtitleText" class="subtitles" :class="[`size-${subtitleSize}`, { raised: controls }]">
       <span>{{ subtitleText }}</span>
     </div>
 
@@ -434,19 +446,34 @@ onBeforeUnmount(() => {
         </button>
         <p v-if="subtitlesFailed" class="muted">Cannot load these subtitles.</p>
       </div>
-      <div class="panel-column" role="radiogroup" aria-label="Quality">
-        <h3>Quality</h3>
-        <button
-          v-for="option in qualities"
-          :key="option.value"
-          class="option"
-          role="radio"
-          :aria-checked="String(option.value === quality)"
-          @click="player.setQuality(option.value)"
-        >
-          <AppIcon name="check" /><span>{{ option.label }}</span>
-        </button>
-        <p class="muted">{{ modeLabel }}</p>
+      <div class="panel-column">
+        <div role="radiogroup" aria-label="Quality">
+          <h3>Quality</h3>
+          <button
+            v-for="option in qualities"
+            :key="option.value"
+            class="option"
+            role="radio"
+            :aria-checked="String(option.value === quality)"
+            @click="player.setQuality(option.value)"
+          >
+            <AppIcon name="check" /><span>{{ option.label }}</span>
+          </button>
+          <p class="muted">{{ modeLabel }}</p>
+        </div>
+        <div role="radiogroup" aria-label="Subtitle size">
+          <h3>Subtitle size</h3>
+          <button
+            v-for="option in subtitleSizes"
+            :key="option.value"
+            class="option"
+            role="radio"
+            :aria-checked="String(option.value === subtitleSize)"
+            @click="chooseSubtitleSize(option.value)"
+          >
+            <AppIcon name="check" /><span>{{ option.label }}</span>
+          </button>
+        </div>
       </div>
     </div>
 
