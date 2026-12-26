@@ -154,7 +154,8 @@ function toggleFullscreen() {
 }
 
 function save() {
-  if (!duration.value) return
+  // A player that never started must not overwrite the position saved by another device.
+  if (destroyed || !duration.value || !player.hasPlayed()) return
   lastSave = Date.now()
   saveProgress(props.movie.id, time.value, duration.value)
   // Names the movie, because on exit the parent has already cleared the current one.
@@ -219,19 +220,26 @@ function onPageHide() {
   player.destroy()
 }
 
+// The browser may bring back a page that was only suspended.
+function onPageShow(event) {
+  if (event.persisted && info.value) player.retry()
+}
+
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
   window.addEventListener('pagehide', onPageHide)
+  window.addEventListener('pageshow', onPageShow)
   showControls()
   start()
 })
 
 onBeforeUnmount(() => {
+  save()
   destroyed = true
   window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('pagehide', onPageHide)
+  window.removeEventListener('pageshow', onPageShow)
   clearTimeout(hideTimer)
-  save()
   subtitles.stop()
   player.destroy()
 })

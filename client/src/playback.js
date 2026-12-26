@@ -29,6 +29,7 @@ export function usePlayback(movie, video) {
   let seekTimer = null
   let loadedAt = 0
   let failed = {}
+  let hasPlayed = false
 
   const audioTrack = () => info.value.audio.filter((a) => a.stream === audio.value)[0]
 
@@ -176,6 +177,7 @@ export function usePlayback(movie, video) {
     },
     canplay() {
       loading.value = false
+      hasPlayed = true
       if (!loadedAt) loadedAt = Date.now()
     },
     playing() {
@@ -208,6 +210,7 @@ export function usePlayback(movie, video) {
     seek,
     setAudio,
     setQuality,
+    hasPlayed: () => hasPlayed,
     start(movieInfo, audioStream, position) {
       info.value = movieInfo
       audio.value = audioStream
@@ -219,6 +222,7 @@ export function usePlayback(movie, video) {
     },
     destroy() {
       request++
+      loadedAt = 0 // resetting the video fires events that must not move `time`
       tearDown()
       // Releases the connection and the TV's hardware decoder.
       video.value.pause()
