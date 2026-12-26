@@ -1,5 +1,5 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
-import { networkInterfaces, tmpdir } from 'node:os'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { homedir, networkInterfaces, tmpdir } from 'node:os'
 import path from 'node:path'
 import { createApp } from './app.js'
 import { detectEncoder } from './ffmpeg.js'
@@ -10,9 +10,8 @@ import { createSubtitleExtractor } from './subtitles.js'
 
 const root = path.resolve(import.meta.dirname, '../..')
 const port = Number(process.env.PORT) || 80
-const defaultDir = path.join(root, 'movies')
+const defaultDir = path.join(homedir(), 'Downloads')
 const moviesDir = path.resolve(root, process.env.MOVIES_DIR || defaultDir)
-if (moviesDir === defaultDir) await mkdir(defaultDir, { recursive: true })
 
 const library = createLibrary(moviesDir)
 try {

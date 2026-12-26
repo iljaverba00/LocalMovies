@@ -4,7 +4,7 @@ Streams movies from this computer to any browser on the local network, such as a
 
 ```sh
 npm install
-cp .env.example .env   # set MOVIES_DIR to your movies folder
+cp .env.example .env   # optional: set MOVIES_DIR, default is ~/Downloads
 npm start              # builds the client and prints the address to open on the TV
 ```
 
