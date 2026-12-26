@@ -7,7 +7,7 @@ import { createApp } from '../src/app.js'
 import { createLibrary, parseName } from '../src/library.js'
 import { createProgressStore } from '../src/progress.js'
 import { FFMPEG, run } from '../src/ffmpeg.js'
-import { parseLanguage } from '../src/media.js'
+import { parseLanguage, probe } from '../src/media.js'
 import { createSessions } from '../src/sessions.js'
 import { createStills } from '../src/stills.js'
 import { createSubtitleExtractor, decodeSubtitle, parseCues } from '../src/subtitles.js'
@@ -137,6 +137,39 @@ for (const copyVideo of [true, false]) {
     assert.equal((await fetch(playlistUrl)).status, 404)
   })
 }
+
+test('evens out quiet and loud scenes', async () => {
+  // 20 s quiet, then 20 s that are 30 dB louder
+  const file = path.join(dir, 'loud.mkv')
+  await run(FFMPEG, [
+    '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=25:d=40',
+    '-f', 'lavfi', '-i', "sine=440:d=40,volume='if(lt(t,20),0.1,3.16)':eval=frame",
+    '-c:v', 'libx264', '-g', '50', '-pix_fmt', 'yuv420p', '-c:a', 'ac3', file,
+  ])
+  const info = await probe(file)
+  const difference = async (evenVolume) => {
+    const { id } = await sessions.create(file, info, {
+      start: 0, audio: 1, copyVideo: true, copyAudio: true, evenVolume, height: 1080,
+    })
+    let playlist
+    do {
+      playlist = await sessions.playlist(id)
+    } while (!playlist.includes('#EXT-X-ENDLIST'))
+    const input = sessions.filePath(id, 'init.mp4').replace('init.mp4', 'index.m3u8')
+    const level = async (start) => {
+      const { stderr } = await run(FFMPEG, [
+        '-i', input, '-vn', '-af', `atrim=${start}:${start + 8},volumedetect`, '-f', 'null', '-',
+      ])
+      return Number(stderr.match(/mean_volume: (\S+) dB/)[1])
+    }
+    const result = (await level(28)) - (await level(6))
+    await sessions.close(id)
+    return result
+  }
+  const [original, even] = await Promise.all([difference(false), difference(true)])
+  assert.ok(original > 25, `original ${original} dB`)
+  assert.ok(Math.abs(even) < 6, `even ${even} dB`)
+})
 
 test('takes a still from the movie', async () => {
   const { id } = await findTracks()

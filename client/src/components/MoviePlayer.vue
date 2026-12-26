@@ -36,7 +36,7 @@ const scrub = ref(null) // { from, to } in seconds while a finger or the mouse i
 const skipped = ref(0) // seconds skipped by the current series of double taps
 
 const player = usePlayback(props.movie, video)
-const { time, duration, loading, paused, error, mode, quality, audio, info } = player
+const { time, duration, loading, paused, error, mode, quality, audio, evenVolume, info } = player
 const subtitles = useSubtitles(props.movie, time)
 const { track: subtitleTrack, text: subtitleText, failed: subtitlesFailed } = subtitles
 
@@ -197,6 +197,13 @@ const picture = pictureHandlers({
 function chooseAudio(track) {
   if (track.language) setPreference('audio', track.language)
   player.setAudio(track.stream)
+}
+
+function toggleEvenVolume() {
+  const value = !evenVolume.value
+  setPreference('evenVolume', value)
+  player.setEvenVolume(value)
+  showControls()
 }
 
 function chooseSubtitles(track) {
@@ -502,6 +509,17 @@ onBeforeUnmount(() => {
           </button>
           <button ref="settingsButton" class="icon-button wide" aria-label="Audio &amp; subtitles" :aria-expanded="String(panelOpen)" @click="togglePanel">
             <AppIcon name="settings" /><span>Audio &amp; subtitles</span>
+          </button>
+          <button
+            v-if="info && info.audio.length"
+            class="icon-button wide even-volume"
+            role="checkbox"
+            aria-label="Even volume"
+            :aria-checked="String(evenVolume)"
+            @click="toggleEvenVolume"
+          >
+            <AppIcon class="box" :name="evenVolume ? 'checked' : 'unchecked'" />
+            <AppIcon class="speaker" name="volume" /><span>Even volume</span>
           </button>
           <button v-if="canFullscreen" class="icon-button" aria-label="Fullscreen" @click="toggleFullscreen">
             <AppIcon name="fullscreen" />

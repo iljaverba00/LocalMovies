@@ -73,13 +73,20 @@ export function createApp({
 
   app.post('/api/movies/:id/sessions', express.json(), async (req, res) => {
     const info = await probe(req.movie.file)
-    const { start = 0, audio = null, copyVideo = false, copyAudio = false, height = 1080 } = req.body ?? {}
+    const {
+      start = 0, audio = null, copyVideo = false, copyAudio = false, evenVolume = false, height = 1080,
+    } = req.body ?? {}
     if (!Number.isFinite(start) || start < 0) throw badRequest('Invalid start')
     if (audio !== null && !info.audio.some((a) => a.stream === audio)) throw badRequest('Invalid audio')
     if (!Number.isInteger(height) || height < 144 || height > 2160) throw badRequest('Invalid height')
 
     const { id, offset } = await sessions.create(req.movie.file, info, {
-      start, audio, height, copyVideo: copyVideo === true, copyAudio: copyAudio === true,
+      start,
+      audio,
+      height,
+      copyVideo: copyVideo === true,
+      copyAudio: copyAudio === true,
+      evenVolume: evenVolume === true,
     })
     res.status(201).json({ id, offset, url: `/api/sessions/${id}/index.m3u8` })
   })

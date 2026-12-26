@@ -279,6 +279,8 @@ h1, h2, p { margin: 0; }
 .icon-button.main { background: #f5b642; color: #14161b; }
 .icon-button.main:focus { background: #fff; }
 
+.even-volume .speaker { display: none; }
+
 .timeline { position: relative; padding: 0.9rem 0; cursor: pointer; }
 .timeline-track { height: 0.4rem; overflow: hidden; border-radius: 0.2rem; background: rgba(255, 255, 255, 0.3); }
 .timeline-fill { height: 100%; background: #f5b642; }
@@ -467,6 +469,10 @@ h1, h2, p { margin: 0; }
   .cards.row .card { width: 62%; }
   .cards.row .card.portrait { width: 38%; }
   .touch .wide span { display: none; }
+  /* Without its label a checkbox says nothing: a speaker, colored when on */
+  .touch .even-volume .box { display: none; }
+  .touch .even-volume .speaker { display: block; }
+  .touch .even-volume[aria-checked='true'] .speaker { fill: #f5b642; }
   .touch .panel {
     left: 0;
     right: 0;

@@ -1,6 +1,7 @@
 import Hls from 'hls.js/light'
 import { computed, ref } from 'vue'
 import { closeSession, createSession } from './api'
+import { preferences } from './preferences'
 
 const COPYABLE_AUDIO = ['aac', 'ac3', 'eac3']
 const DEFAULT_HEIGHT = 1080
@@ -18,6 +19,7 @@ export function usePlayback(movie, video) {
   const mode = ref('')
   const quality = ref('original') // or a height in pixels
   const audio = ref(null) // stream index
+  const evenVolume = ref(preferences.evenVolume) // the server levels loud and quiet scenes
   const info = ref(null)
   const duration = computed(() => (info.value ? info.value.duration : 0))
 
@@ -95,6 +97,7 @@ export function usePlayback(movie, video) {
         copyAudio: Boolean(
           track && COPYABLE_AUDIO.indexOf(track.codec) !== -1 && canDecode(track.codecString, 'audio'),
         ),
+        evenVolume: evenVolume.value,
         height: quality.value === 'original' ? DEFAULT_HEIGHT : quality.value,
       })
     } catch (e) {
@@ -165,6 +168,13 @@ export function usePlayback(movie, video) {
     load(time.value)
   }
 
+  function setEvenVolume(value) {
+    if (value === evenVolume.value) return
+    evenVolume.value = value
+    failed = {}
+    load(time.value)
+  }
+
   function setQuality(value) {
     if (value === quality.value) return
     quality.value = value
@@ -207,11 +217,12 @@ export function usePlayback(movie, video) {
   }
 
   return {
-    time, duration, loading, paused, error, mode, quality, audio, info, events,
+    time, duration, loading, paused, error, mode, quality, audio, evenVolume, info, events,
     play,
     pause,
     seek,
     setAudio,
+    setEvenVolume,
     setQuality,
     hasPlayed: () => hasPlayed,
     start(movieInfo, audioStream, position) {

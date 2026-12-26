@@ -20,6 +20,14 @@ export const TONEMAP = [
   'tonemap=tonemap=hable:desat=0', 'zscale=t=bt709:m=bt709:r=tv',
 ]
 
+// Lifts quiet scenes and lowers loud ones, then softens the peaks that remain.
+const EVEN_VOLUME = [
+  'aformat=channel_layouts=stereo',
+  'dynaudnorm=f=200:g=7:m=20:r=0.12:p=0.9',
+  'acompressor=threshold=0.1:ratio=4:attack=10:release=250:makeup=1.6',
+  'alimiter=limit=0.9:level=0',
+].join(',')
+
 function videoArgs({ info, copyVideo, height, encoder }) {
   if (copyVideo) return ['-c:v', 'copy', ...(info.video.codec === 'hevc' ? ['-tag:v', 'hvc1'] : [])]
 
@@ -54,7 +62,7 @@ export function createSessions({ workDir, encoder }) {
     await rm(session.dir, { recursive: true, force: true })
   }
 
-  async function create(file, info, { start, audio, copyVideo, copyAudio, height }) {
+  async function create(file, info, { start, audio, copyVideo, copyAudio, evenVolume, height }) {
     const offset = copyVideo ? await keyframeBefore(file, info.video.stream, start) : start
     const id = randomBytes(12).toString('hex')
     const dir = path.join(workDir, id)
@@ -70,7 +78,9 @@ export function createSessions({ workDir, encoder }) {
     args.push('-i', file, '-map', `0:${info.video.stream}`)
     if (audio !== null) {
       args.push('-map', `0:${audio}`)
-      args.push(...(copyAudio ? ['-c:a', 'copy'] : ['-c:a', 'aac', '-ac', '2', '-b:a', '256k']))
+      if (evenVolume) args.push('-af', EVEN_VOLUME)
+      // Filtered sound has to be encoded again.
+      args.push(...(copyAudio && !evenVolume ? ['-c:a', 'copy'] : ['-c:a', 'aac', '-ac', '2', '-b:a', '256k']))
     }
     args.push(
       ...videoArgs({ info, copyVideo, height, encoder }),

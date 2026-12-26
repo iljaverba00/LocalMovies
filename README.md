@@ -31,6 +31,9 @@ Only `.mkv` files are listed. The server (with a bundled ffmpeg) repackages them
   files next to it, quality, and subtitle size (Min, Mid or Max). English and Mid are the
   defaults; your languages and subtitle size are remembered for the next movie.
 
+- **Even volume** in the player bar keeps quiet and loud scenes at almost the same level. It is on
+  by default and remembered. The sound is then sent as stereo; switch it off for the original sound.
+
 Image-based subtitles (PGS, VobSub) are not supported, only text ones (SRT, ASS).
 
 ## Remote control
