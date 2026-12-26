@@ -1,11 +1,13 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { fetchInfo, saveProgress } from '../api'
+import { dragHandlers, pictureHandlers } from '../gestures'
 import { usePlayback } from '../playback'
 import { preferences, setPreference } from '../preferences'
 import { isInProgress } from '../progress'
 import { moveFocus, remoteKey } from '../remote'
 import { useSubtitles } from '../subtitles'
+import { touch } from '../touch'
 import AppIcon from './AppIcon.vue'
 
 const props = defineProps({ movie: { type: Object, required: true } })
@@ -13,6 +15,14 @@ const emit = defineEmits(['close', 'progress'])
 
 const HIDE_AFTER = 4000
 const SAVE_EVERY = 10000
+const SKIP = 10
+const SWIPE_SECONDS = 300 // a swipe across the whole picture
+
+// iPhones cannot show a page fullscreen, only a bare video without our subtitles and timeline.
+const canFullscreen = Boolean(
+  (document.fullscreenEnabled || document.webkitFullscreenEnabled) &&
+    (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen),
+)
 
 const root = ref(null)
 const video = ref(null)
@@ -22,6 +32,8 @@ const settingsButton = ref(null)
 const controls = ref(true)
 const panelOpen = ref(false)
 const infoError = ref(false)
+const scrub = ref(null) // { from, to } in seconds while a finger or the mouse is dragging
+const skipped = ref(0) // seconds skipped by the current series of double taps
 
 const player = usePlayback(props.movie, video)
 const { time, duration, loading, paused, error, mode, quality, audio, info } = player
@@ -29,7 +41,8 @@ const subtitles = useSubtitles(props.movie, time)
 const { track: subtitleTrack, text: subtitleText, failed: subtitlesFailed } = subtitles
 
 const message = computed(() => (infoError.value ? 'Cannot read this movie.' : error.value))
-const percent = computed(() => (duration.value ? (time.value / duration.value) * 100 : 0))
+const shownTime = computed(() => (scrub.value ? scrub.value.to : time.value))
+const percent = computed(() => (duration.value ? (shownTime.value / duration.value) * 100 : 0))
 const qualities = computed(() => {
   if (!info.value) return []
   const { height, width } = info.value.video
@@ -48,6 +61,7 @@ const modeLabel = computed(
 )
 
 let hideTimer
+let skipTimer
 let lastSave = 0
 let destroyed = false
 
@@ -59,14 +73,21 @@ function format(seconds) {
   return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`
 }
 
+const formatChange = (seconds) => `${seconds < 0 ? '−' : '+'}${format(Math.abs(seconds))}`
+
+function hideControls() {
+  clearTimeout(hideTimer)
+  controls.value = false
+  // Otherwise OK on the remote would press an invisible button.
+  if (root.value.contains(document.activeElement)) document.activeElement.blur()
+}
+
 function showControls() {
   controls.value = true
   clearTimeout(hideTimer)
   hideTimer = setTimeout(() => {
-    if (paused.value || message.value || panelOpen.value) return
-    controls.value = false
-    // Otherwise OK on the remote would press an invisible button.
-    if (root.value.contains(document.activeElement)) document.activeElement.blur()
+    if (paused.value || message.value || panelOpen.value || scrub.value) return
+    hideControls()
   }, HIDE_AFTER)
 }
 
@@ -118,10 +139,53 @@ function seekTo(seconds) {
 }
 const seekBy = (delta) => seekTo(time.value + delta)
 
-function seekToPointer(event) {
-  const box = event.currentTarget.getBoundingClientRect()
-  seekTo(((event.clientX - box.left) / box.width) * duration.value)
+// The movie only jumps on release: every jump may restart the stream on the server.
+function scrubTo(seconds) {
+  if (!duration.value || message.value) return
+  const from = scrub.value ? scrub.value.from : time.value
+  scrub.value = { from, to: Math.max(0, Math.min(seconds, duration.value - 1)) }
+  showControls()
 }
+
+function endScrub(seconds) {
+  scrubTo(seconds)
+  const target = scrub.value
+  scrub.value = null
+  if (target) seekTo(target.to)
+}
+
+function cancelScrub() {
+  scrub.value = null
+  showControls()
+}
+
+const timelineHandlers = dragHandlers({
+  onMove: (fraction) => scrubTo(fraction * duration.value),
+  onEnd: (fraction) => endScrub(fraction * duration.value),
+  onCancel: cancelScrub,
+})
+
+const swipeTarget = (fraction) =>
+  (scrub.value ? scrub.value.from : time.value) + fraction * Math.min(SWIPE_SECONDS, duration.value)
+
+const picture = pictureHandlers({
+  onTap() {
+    if (controls.value && !message.value) hideControls()
+    else showControls()
+  },
+  onDoubleTap(side) {
+    if (!duration.value || message.value) return
+    const sameWay = skipped.value * side > 0
+    skipped.value = (sameWay ? skipped.value : 0) + side * SKIP
+    player.seek(time.value + side * SKIP)
+    if (controls.value) showControls()
+    clearTimeout(skipTimer)
+    skipTimer = setTimeout(() => { skipped.value = 0 }, 700)
+  },
+  onSwipe: (fraction) => scrubTo(swipeTarget(fraction)),
+  onSwipeEnd: (fraction) => endScrub(swipeTarget(fraction)),
+  onSwipeCancel: cancelScrub,
+})
 
 function chooseAudio(track) {
   if (track.language) setPreference('audio', track.language)
@@ -150,6 +214,12 @@ function onVideoClick() {
   else togglePlay()
 }
 
+// Android turns the picture for us; elsewhere this is unsupported and the user turns the device.
+function lockLandscape() {
+  const { orientation } = window.screen
+  return orientation && orientation.lock && orientation.lock('landscape')
+}
+
 function toggleFullscreen() {
   const active = document.fullscreenElement || document.webkitFullscreenElement
   const target = active ? document : root.value
@@ -157,7 +227,7 @@ function toggleFullscreen() {
     ? document.exitFullscreen || document.webkitExitFullscreen
     : target.requestFullscreen || target.webkitRequestFullscreen
   const result = action && action.call(target)
-  if (result) result.catch(() => {})
+  if (result) result.then(() => !active && touch.value && lockLandscape()).catch(() => {})
 }
 
 function save() {
@@ -227,6 +297,11 @@ function onPageHide() {
   player.destroy()
 }
 
+// Phones often kill a page in the background without any further event.
+function onVisibilityChange() {
+  if (document.hidden) save()
+}
+
 // The browser may bring back a page that was only suspended.
 function onPageShow(event) {
   if (event.persisted && info.value) player.retry()
@@ -236,6 +311,7 @@ onMounted(() => {
   window.addEventListener('keydown', onKeydown)
   window.addEventListener('pagehide', onPageHide)
   window.addEventListener('pageshow', onPageShow)
+  document.addEventListener('visibilitychange', onVisibilityChange)
   showControls()
   start()
 })
@@ -246,7 +322,10 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('pagehide', onPageHide)
   window.removeEventListener('pageshow', onPageShow)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
   clearTimeout(hideTimer)
+  clearTimeout(skipTimer)
+  picture.stop()
   subtitles.stop()
   player.destroy()
 })
@@ -258,7 +337,6 @@ onBeforeUnmount(() => {
       ref="video"
       preload="auto"
       playsinline
-      @click="onVideoClick"
       @loadedmetadata="player.events.loadedmetadata"
       @canplay="player.events.canplay"
       @playing="player.events.playing"
@@ -268,6 +346,7 @@ onBeforeUnmount(() => {
       @pause="onPause"
       @error="player.events.error"
     ></video>
+    <div class="picture" @click="onVideoClick" v-on="picture.handlers"></div>
 
     <div v-if="subtitleText" class="subtitles" :class="{ raised: controls }">
       <span>{{ subtitleText }}</span>
@@ -279,6 +358,27 @@ onBeforeUnmount(() => {
     </div>
     <div v-else-if="loading" class="spinner" role="status" aria-label="Loading"></div>
 
+    <div v-if="skipped" class="skipped" :class="skipped < 0 ? 'left' : 'right'">
+      <AppIcon :name="skipped < 0 ? 'rewind' : 'forward'" />
+      <span>{{ Math.abs(skipped) }} seconds</span>
+    </div>
+
+    <div v-if="scrub" class="scrub">
+      <strong>{{ format(scrub.to) }}</strong>
+      <span>{{ formatChange(scrub.to - scrub.from) }}</span>
+    </div>
+    <div v-else-if="touch && !message" class="player-center">
+      <button class="icon-button skip" :aria-label="`Back ${SKIP} seconds`" @click="seekBy(-SKIP)">
+        <AppIcon name="restart" /><span>{{ SKIP }}</span>
+      </button>
+      <button class="icon-button main" :aria-label="paused ? 'Play' : 'Pause'" @click="togglePlay">
+        <AppIcon :name="paused ? 'play' : 'pause'" />
+      </button>
+      <button class="icon-button skip ahead" :aria-label="`Forward ${SKIP} seconds`" @click="seekBy(SKIP)">
+        <AppIcon name="restart" /><span>{{ SKIP }}</span>
+      </button>
+    </div>
+
     <div class="player-top">
       <button class="icon-button" aria-label="Back to movies" @click="emit('close')">
         <AppIcon name="back" />
@@ -286,6 +386,7 @@ onBeforeUnmount(() => {
       <span class="player-title">{{ movie.title }}</span>
     </div>
 
+    <div v-if="panelOpen && touch" class="scrim" @click="togglePanel"></div>
     <div v-if="panelOpen && info" ref="panel" class="panel" role="dialog" aria-label="Audio, subtitles and quality">
       <div v-if="info.audio.length" class="panel-column" role="radiogroup" aria-label="Audio">
         <h3>Audio</h3>
@@ -334,7 +435,7 @@ onBeforeUnmount(() => {
     </div>
 
     <div v-show="!message" class="player-bottom">
-      <div class="timeline" @click="seekToPointer">
+      <div class="timeline" :class="{ dragging: scrub }" v-on="timelineHandlers">
         <div class="timeline-track">
           <div class="timeline-fill" :style="{ width: percent + '%' }"></div>
         </div>
@@ -342,26 +443,28 @@ onBeforeUnmount(() => {
       </div>
       <div class="player-row">
         <div ref="buttons" class="player-buttons">
-          <button class="icon-button main" :aria-label="paused ? 'Play' : 'Pause'" @click="togglePlay">
-            <AppIcon :name="paused ? 'play' : 'pause'" />
-          </button>
-          <button class="icon-button" aria-label="Back 10 seconds" @click="seekBy(-10)">
-            <AppIcon name="rewind" />
-          </button>
-          <button class="icon-button" aria-label="Forward 30 seconds" @click="seekBy(30)">
-            <AppIcon name="forward" />
-          </button>
+          <template v-if="!touch">
+            <button class="icon-button main" :aria-label="paused ? 'Play' : 'Pause'" @click="togglePlay">
+              <AppIcon :name="paused ? 'play' : 'pause'" />
+            </button>
+            <button class="icon-button" aria-label="Back 10 seconds" @click="seekBy(-10)">
+              <AppIcon name="rewind" />
+            </button>
+            <button class="icon-button" aria-label="Forward 30 seconds" @click="seekBy(30)">
+              <AppIcon name="forward" />
+            </button>
+          </template>
           <button class="icon-button" aria-label="Start over" @click="seekTo(0)">
             <AppIcon name="restart" />
           </button>
-          <button ref="settingsButton" class="icon-button wide" :aria-expanded="String(panelOpen)" @click="togglePanel">
+          <button ref="settingsButton" class="icon-button wide" aria-label="Audio &amp; subtitles" :aria-expanded="String(panelOpen)" @click="togglePanel">
             <AppIcon name="settings" /><span>Audio &amp; subtitles</span>
           </button>
-          <button class="icon-button" aria-label="Fullscreen" @click="toggleFullscreen">
+          <button v-if="canFullscreen" class="icon-button" aria-label="Fullscreen" @click="toggleFullscreen">
             <AppIcon name="fullscreen" />
           </button>
         </div>
-        <span class="player-time">{{ format(time) }} / {{ format(duration) }}</span>
+        <span class="player-time">{{ format(shownTime) }} / {{ format(duration) }}</span>
       </div>
     </div>
   </div>

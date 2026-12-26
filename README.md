@@ -1,11 +1,11 @@
 # Local Movies
 
-Streams movies from this computer to any browser on the local network, such as a TV.
+Streams movies from this computer to any browser on the local network, such as a TV, phone or tablet.
 
 ```sh
 npm install
 cp .env.example .env   # optional: set MOVIES_DIR, default is ~/Downloads
-npm start              # builds the client and prints the address to open on the TV
+npm start              # builds the client and prints the address to open on the TV or phone
 ```
 
 `npm run dev` starts Vite with hot reload on port 80 (no port in the address) and the server
@@ -17,6 +17,9 @@ Subfolders become sections. Files next to a video are picked up by name:
 
 - `Movie.srt`, `Movie.en.srt` (or `.vtt`): subtitles
 - `Movie.jpg`, or `poster.jpg` for the whole folder: poster
+
+Movies without a poster show a still from the movie. The first visit takes a moment to make them;
+they are kept in `data/stills`.
 
 ## Playback
 
@@ -34,5 +37,13 @@ Image-based subtitles (PGS, VobSub) are not supported, only text ones (SRT, ASS)
 
 - Library: arrows to move, OK to play
 - Player: OK play/pause, left/right seek 10 s, down for the buttons, Back to exit
+
+## Phones and tablets
+
+- Drag the timeline, or swipe left/right anywhere on the picture for finer control
+- Double-tap the left or right side to skip 10 s; keep tapping to skip further
+- Tap to show or hide the controls
+- On an iPhone, use Share → Add to Home Screen and open it from there to watch without the
+  browser bars. Safari on iPhone has no fullscreen mode for pages.
 
 There is no login: anyone on your network can open the site. Do not forward the port to the internet.

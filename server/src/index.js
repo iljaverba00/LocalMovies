@@ -6,6 +6,7 @@ import { detectEncoder } from './ffmpeg.js'
 import { createLibrary } from './library.js'
 import { createProgressStore } from './progress.js'
 import { createSessions } from './sessions.js'
+import { createStills } from './stills.js'
 import { createSubtitleExtractor } from './subtitles.js'
 
 const root = path.resolve(import.meta.dirname, '../..')
@@ -42,6 +43,7 @@ const app = createApp({
   library,
   sessions,
   extractor,
+  stills: createStills(path.join(root, 'data/stills')),
   progress: await createProgressStore(path.join(root, 'data/progress.json')),
   clientDir: path.join(root, 'client/dist'),
   subtitleEncoding: process.env.SUBTITLE_ENCODING || undefined,
@@ -52,7 +54,7 @@ app.listen(port, '0.0.0.0', (error) => {
     console.error(`Cannot listen on port ${port}: ${error.message}`)
     process.exit(1)
   }
-  console.log('Open on your TV:')
+  console.log('Open on your TV, phone or tablet:')
   for (const address of Object.values(networkInterfaces()).flat()) {
     if (address.family === 'IPv4' && !address.internal) {
       console.log(`  http://${address.address}${port === 80 ? '' : `:${port}`}`)

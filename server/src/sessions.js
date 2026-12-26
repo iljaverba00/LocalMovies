@@ -15,17 +15,17 @@ const canPause = process.platform !== 'win32'
 
 const BITRATES = [[480, 3], [720, 6], [1080, 12], [2160, 30]] // Mbit/s
 
+export const TONEMAP = [
+  'zscale=t=linear:npl=100', 'format=gbrpf32le', 'zscale=p=bt709',
+  'tonemap=tonemap=hable:desat=0', 'zscale=t=bt709:m=bt709:r=tv',
+]
+
 function videoArgs({ info, copyVideo, height, encoder }) {
   if (copyVideo) return ['-c:v', 'copy', ...(info.video.codec === 'hevc' ? ['-tag:v', 'hvc1'] : [])]
 
   const target = Math.min(height, info.video.height)
   const filters = ['yadif=deint=interlaced', `scale=-2:${target - (target % 2)}`]
-  if (info.video.hdr) {
-    filters.push(
-      'zscale=t=linear:npl=100', 'format=gbrpf32le', 'zscale=p=bt709',
-      'tonemap=tonemap=hable:desat=0', 'zscale=t=bt709:m=bt709:r=tv',
-    )
-  }
+  if (info.video.hdr) filters.push(...TONEMAP)
   filters.push('format=yuv420p')
 
   const mbit = BITRATES.find(([limit]) => target <= limit)?.[1] ?? 30

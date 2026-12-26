@@ -8,7 +8,7 @@ import { decodeSubtitle, parseCues } from './subtitles.js'
 const badRequest = (message) => Object.assign(new Error(message), { status: 400 })
 
 export function createApp({
-  library, progress, sessions, extractor, clientDir, subtitleEncoding = 'windows-1252',
+  library, progress, sessions, extractor, stills, clientDir, subtitleEncoding = 'windows-1252',
 }) {
   const app = express()
   app.disable('x-powered-by')
@@ -35,6 +35,13 @@ export function createApp({
   app.get('/api/movies/:id/poster', (req, res) => {
     if (!req.movie.poster) return res.sendStatus(404)
     res.sendFile(req.movie.poster, { dotfiles: 'allow', maxAge: '1h' })
+  })
+
+  app.get('/api/movies/:id/still', async (req, res) => {
+    const size = req.query.size === 'large' ? 'large' : 'small'
+    const file = await stills.get(req.movie.id, req.movie.file, size)
+    if (!file) return res.sendStatus(404)
+    res.sendFile(file, { dotfiles: 'allow', maxAge: '1h' })
   })
 
   app.get('/api/movies/:id/info', async (req, res) => {

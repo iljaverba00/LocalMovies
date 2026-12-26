@@ -9,6 +9,7 @@ import { createProgressStore } from '../src/progress.js'
 import { FFMPEG, run } from '../src/ffmpeg.js'
 import { parseLanguage } from '../src/media.js'
 import { createSessions } from '../src/sessions.js'
+import { createStills } from '../src/stills.js'
 import { createSubtitleExtractor, decodeSubtitle, parseCues } from '../src/subtitles.js'
 
 let dir, server, url, movie, sessions, extractor
@@ -39,6 +40,7 @@ before(async () => {
   const app = createApp({
     sessions,
     extractor,
+    stills: createStills(path.join(dir, 'data/stills')),
     library: createLibrary(path.join(dir, 'lib')),
     progress: await createProgressStore(path.join(dir, 'data/progress.json')),
   })
@@ -135,6 +137,18 @@ for (const copyVideo of [true, false]) {
     assert.equal((await fetch(playlistUrl)).status, 404)
   })
 }
+
+test('takes a still from the movie', async () => {
+  const { id } = await findTracks()
+  const responses = await Promise.all(['small', 'large'].map((size) => fetch(`${url}/${id}/still?size=${size}`)))
+  for (const response of responses) {
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('content-type'), 'image/jpeg')
+    assert.deepEqual([...new Uint8Array(await response.arrayBuffer())].slice(0, 2), [0xff, 0xd8])
+  }
+  // Not a real video
+  assert.equal((await fetch(`${url}/${movie.id}/still`)).status, 404)
+})
 
 test('validates stream options', async () => {
   const { id } = await findTracks()

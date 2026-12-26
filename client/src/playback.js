@@ -58,8 +58,11 @@ export function usePlayback(movie, video) {
   function play() {
     wantsPlay = true
     const result = video.value.play()
-    // Autoplay may be blocked; the user then presses Play.
-    if (result) result.catch(() => {})
+    if (!result) return
+    result.catch((e) => {
+      // Phones may block autoplay, and then load nothing until the user presses Play.
+      if (e.name === 'NotAllowedError') loading.value = false
+    })
   }
 
   function pause() {

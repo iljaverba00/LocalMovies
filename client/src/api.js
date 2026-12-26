@@ -17,6 +17,7 @@ export const createSession = (id, options) =>
   })
 
 export const posterUrl = (id) => `${base}/${id}/poster`
+export const stillUrl = (id, size = 'small') => `${base}/${id}/still?size=${size}`
 
 function sendInBackground(url, data) {
   const body = JSON.stringify(data)
