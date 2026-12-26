@@ -104,6 +104,7 @@ export async function probe(file) {
       .map((s, i) => ({
         stream: s.index,
         language: parseLanguage(s.tags?.language)?.code ?? null,
+        forced: Boolean(s.disposition?.forced),
         label: trackLabel(s, `Subtitles ${i + 1}`) + (s.disposition?.forced ? ' (forced)' : ''),
       })),
   }

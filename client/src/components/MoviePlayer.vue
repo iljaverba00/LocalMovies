@@ -81,12 +81,19 @@ async function start() {
   }
   if (destroyed) return
 
-  const byLanguage = (tracks, language) => language && tracks.filter((t) => t.language === language)[0]
+  // An exact match first, then a regional one: "en" also accepts "en-US".
+  const byLanguage = (tracks, language) =>
+    language &&
+    (tracks.filter((t) => t.language === language)[0] ||
+      tracks.filter((t) => t.language && t.language.split('-')[0] === language.split('-')[0])[0])
   const track =
     byLanguage(details.audio, preferences.audio) ||
     details.audio.filter((a) => a.isDefault)[0] ||
     details.audio[0]
-  const subtitle = byLanguage(details.subtitles, preferences.subtitles)
+  // Forced subtitles only cover foreign dialogue, so full ones are better.
+  const subtitle =
+    byLanguage(details.subtitles.filter((s) => !s.forced), preferences.subtitles) ||
+    byLanguage(details.subtitles, preferences.subtitles)
   if (subtitle) subtitles.select(subtitle.id)
 
   const { progress } = props.movie
@@ -122,7 +129,7 @@ function chooseAudio(track) {
 }
 
 function chooseSubtitles(track) {
-  setPreference('subtitles', track ? track.language : null)
+  if (!track || track.language) setPreference('subtitles', track ? track.language : null)
   subtitles.select(track ? track.id : null)
 }
 

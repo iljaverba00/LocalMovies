@@ -1,5 +1,6 @@
 // Remembers the chosen languages for the next movie.
 const KEY = 'local-movies'
+const DEFAULTS = { audio: 'en', subtitles: 'en' }
 
 function read() {
   try {
@@ -9,7 +10,8 @@ function read() {
   }
 }
 
-export const preferences = read()
+// `subtitles: null` means they were switched off, and that is kept.
+export const preferences = Object.assign({}, DEFAULTS, read())
 
 export function setPreference(name, value) {
   preferences[name] = value
