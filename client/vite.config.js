@@ -10,6 +10,9 @@ export default defineConfig({
   ],
   server: {
     host: true,
-    proxy: { '/api': `http://localhost:${process.env.PORT || 80}` },
+    // Port 80, so the address on the TV needs no port number.
+    port: 80,
+    strictPort: true,
+    proxy: { '/api': 'http://localhost:3000' },
   },
 })

@@ -8,7 +8,8 @@ cp .env.example .env   # optional: set MOVIES_DIR, default is ~/Downloads
 npm start              # builds the client and prints the address to open on the TV
 ```
 
-`npm run dev` starts the server and Vite with hot reload (port 5173). `npm test` runs the server tests.
+`npm run dev` starts Vite with hot reload on port 80 (no port in the address) and the server
+on port 3000. `npm test` runs the server tests.
 
 ## Movies folder
 
