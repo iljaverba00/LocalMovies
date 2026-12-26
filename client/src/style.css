@@ -14,6 +14,9 @@ html {
 }
 @media (min-width: 1200px) { html { font-size: 1.35vw; } }
 
+/* The pointer has not moved for a while: see cursor.js */
+.no-cursor, .no-cursor * { cursor: none !important; }
+
 body { margin: 0; }
 button { font: inherit; color: inherit; }
 h1, h2, p { margin: 0; }
