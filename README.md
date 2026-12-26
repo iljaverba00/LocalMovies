@@ -27,6 +27,8 @@ Only `.mkv` files are listed. The server (with a bundled ffmpeg) repackages them
 
 - If the TV can decode the video (H.264, HEVC, AV1...), it is sent untouched, in original quality.
 - Otherwise it is converted to H.264, up to 1080p, on the graphics chip when possible.
+- If playback keeps stopping to load, the player lowers the quality by itself and remembers it on
+  that device for movies as heavy as this one. Choose **Original** in the player to try it again.
 - **Audio & subtitles** in the player switches between the tracks inside the movie, `.srt`/`.vtt`
   files next to it, quality, and subtitle size (Min, Mid or Max). English and Mid are the
   defaults; your languages and subtitle size are remembered for the next movie.

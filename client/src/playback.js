@@ -1,10 +1,25 @@
 import Hls from 'hls.js/light'
 import { computed, ref } from 'vue'
 import { closeSession, createSession } from './api'
-import { preferences } from './preferences'
+import { preferences, setPreference } from './preferences'
 
 const COPYABLE_AUDIO = ['aac', 'ac3', 'eac3']
 const DEFAULT_HEIGHT = 1080
+const CONVERTED_BITRATE = 8e6 // the most the server uses for 1080p
+const BUFFER_BYTES = 30e6 // TVs have little memory, and freeze when it is full
+const STALL_MS = 12000
+const START_STALL_MS = 45000 // the server may need a while for the first segment
+const STRUGGLE_WINDOW_MS = 120000 // two interruptions within this time: lower the quality
+const SETTLE_MS = 3000 // short waits right after a jump are normal
+
+/** Converted qualities for a movie, best first: `name` is 1080 for "1080p", `height` in pixels. */
+export function convertedQualities({ width, height }) {
+  // Widescreen films are cropped: 1920x800 is still "1080p".
+  const full = Math.max(height, Math.round((width * 9) / 16))
+  return [1080, 720, 480]
+    .filter((name) => name <= full)
+    .map((name) => ({ name, height: Math.round((name * height) / full / 2) * 2 }))
+}
 
 /**
  * Browsers cannot open MKV, so the server repackages it as HLS on the fly:
@@ -32,6 +47,9 @@ export function usePlayback(movie, video) {
   let loadedAt = 0
   let failed = {}
   let hasPlayed = false
+  let watchdog = null
+  let struggles = [] // when playback was interrupted
+  let settledAt = 0
 
   const audioTrack = () => info.value.audio.filter((a) => a.stream === audio.value)[0]
 
@@ -51,6 +69,7 @@ export function usePlayback(movie, video) {
   function tearDown() {
     clearTimeout(seekTimer)
     seekTimer = null
+    clearInterval(watchdog)
     if (hls) hls.destroy()
     hls = null
     if (session) closeSession(session)
@@ -80,6 +99,7 @@ export function usePlayback(movie, video) {
     loading.value = true
     error.value = ''
     loadedAt = 0
+    settledAt = Infinity
     mode.value = pickMode()
     if (!mode.value) {
       loading.value = false
@@ -110,6 +130,7 @@ export function usePlayback(movie, video) {
 
     session = created.id
     offset = created.offset
+    watchdog = watchForStalls()
     if (!Hls.isSupported()) {
       video.value.src = created.url // Safari on iPhone plays HLS itself
       video.value.load()
@@ -117,8 +138,9 @@ export function usePlayback(movie, video) {
     }
     hls = new Hls({
       startPosition: Math.max(0, position - offset),
-      maxBufferLength: 40,
-      backBufferLength: 60, // TVs have little memory
+      maxBufferLength: bufferSeconds(),
+      maxBufferSize: BUFFER_BYTES,
+      backBufferLength: 5,
       manifestLoadingTimeOut: 35000,
       levelLoadingTimeOut: 35000,
     })
@@ -127,6 +149,59 @@ export function usePlayback(movie, video) {
     })
     hls.loadSource(created.url)
     hls.attachMedia(video.value)
+  }
+
+  /** How far to load ahead: less for heavy movies, whose segments can be 20 MB each. */
+  function bufferSeconds() {
+    const bitrate = (mode.value === 'remux' && info.value.bitrate) || CONVERTED_BITRATE
+    return Math.max(10, Math.min(40, (BUFFER_BYTES * 8) / bitrate))
+  }
+
+  /** A TV that runs out of memory stops without any error, so watch whether the picture moves. */
+  function watchForStalls() {
+    let lastPosition = -1
+    let movedAt = Date.now()
+    return setInterval(() => {
+      const { currentTime, paused: stopped, ended } = video.value
+      const idle = !wantsPlay || ended || seekTimer || error.value || (stopped && !loading.value)
+      if (idle || currentTime !== lastPosition) {
+        lastPosition = currentTime
+        movedAt = Date.now()
+      } else if (Date.now() - movedAt > (loadedAt ? STALL_MS : START_STALL_MS)) {
+        onStall()
+      }
+    }, 1000)
+  }
+
+  function onStall() {
+    if (!struggled()) load(time.value)
+  }
+
+  /** Once may be the network. Twice means the movie is too heavy: returns true if it was lowered. */
+  function struggled() {
+    const now = Date.now()
+    struggles = struggles.filter((at) => now - at < STRUGGLE_WINDOW_MS).concat(now)
+    if (struggles.length < 2) return false
+    const converted = mode.value === 'transcode'
+    const current = quality.value === 'original' ? DEFAULT_HEIGHT : quality.value
+    const next = convertedQualities(info.value.video).filter((q) => !converted || q.height < current)[0]
+    if (!next) return false
+    // Remembered, so that the next heavy movie starts smoothly.
+    const { tooHeavy } = preferences
+    const bitrate = converted && tooHeavy ? tooHeavy.bitrate : info.value.bitrate
+    if (bitrate) setPreference('tooHeavy', { bitrate, height: next.name })
+    struggles = []
+    quality.value = next.height
+    load(time.value)
+    return true
+  }
+
+  /** The original, unless this device could not keep up with a movie like this before. */
+  function startQuality() {
+    const { tooHeavy } = preferences
+    if (!tooHeavy || !info.value.bitrate || info.value.bitrate < tooHeavy.bitrate * 0.9) return 'original'
+    const known = convertedQualities(info.value.video).filter((q) => q.name <= tooHeavy.height)[0]
+    return known ? known.height : 'original'
   }
 
   function onFailure() {
@@ -156,8 +231,10 @@ export function usePlayback(movie, video) {
     // Holding an arrow key sends many seeks; only the last one matters.
     seekTimer = setTimeout(() => {
       seekTimer = null
-      if (!loading.value && isAvailable(target)) video.value.currentTime = target - offset
-      else load(target)
+      if (!loading.value && isAvailable(target)) {
+        settledAt = Date.now() + SETTLE_MS
+        video.value.currentTime = target - offset
+      } else load(target)
     }, 250)
   }
 
@@ -178,6 +255,8 @@ export function usePlayback(movie, video) {
   function setQuality(value) {
     if (value === quality.value) return
     quality.value = value
+    struggles = []
+    if (value === 'original') setPreference('tooHeavy', null) // asked for it: try again
     failed = {}
     load(time.value)
   }
@@ -191,13 +270,18 @@ export function usePlayback(movie, video) {
     canplay() {
       loading.value = false
       hasPlayed = true
-      if (!loadedAt) loadedAt = Date.now()
+      if (!loadedAt) {
+        loadedAt = Date.now()
+        settledAt = loadedAt + SETTLE_MS
+      }
     },
     playing() {
       loading.value = false
     },
     waiting() {
+      const interrupted = !loading.value && Date.now() > settledAt && !video.value.seeking && !seekTimer
       loading.value = true
+      if (interrupted) struggled()
     },
     timeupdate() {
       // While loading or seeking, `time` already holds the target.
@@ -228,6 +312,7 @@ export function usePlayback(movie, video) {
     start(movieInfo, audioStream, position) {
       info.value = movieInfo
       audio.value = audioStream
+      quality.value = startQuality()
       return load(position)
     },
     retry() {

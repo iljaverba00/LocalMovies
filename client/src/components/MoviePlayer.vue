@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { fetchInfo, saveProgress } from '../api'
 import { dragHandlers, pictureHandlers } from '../gestures'
-import { usePlayback } from '../playback'
+import { convertedQualities, usePlayback } from '../playback'
 import { preferences, setPreference } from '../preferences'
 import { isInProgress } from '../progress'
 import { moveFocus, remoteKey } from '../remote'
@@ -53,11 +53,9 @@ const percent = computed(() => (duration.value ? (shownTime.value / duration.val
 const qualities = computed(() => {
   if (!info.value) return []
   const { height, width } = info.value.video
-  // Widescreen films are cropped: 1920x800 is still "1080p".
   const name = Math.max(height, Math.round((width * 9) / 16))
-  const lower = [1080, 720, 480].filter((h) => h < name)
   return [{ value: 'original', label: `Original (${name}p)` }].concat(
-    lower.map((h) => ({ value: Math.round((h * height) / name / 2) * 2, label: `${h}p` })),
+    convertedQualities(info.value.video).map((q) => ({ value: q.height, label: `${q.name}p, lighter` })),
   )
 })
 const modeLabel = computed(

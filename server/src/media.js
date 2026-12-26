@@ -79,8 +79,12 @@ export async function probe(file) {
   const video = ofType('video').find((s) => !s.disposition?.attached_pic)
   if (!video) throw Object.assign(new Error('The file has no video track'), { status: 422 })
 
+  // A movie may carry a dozen sound tracks, and only one is sent.
+  const audioBitrate = ofType('audio').reduce((sum, s) => sum + (Number(s.bit_rate || s.tags?.BPS) || 0), 0)
+
   const info = {
     duration: Number(format.duration) || Number(video.duration) || 0,
+    bitrate: Math.max(0, (Number(format.bit_rate) || 0) - audioBitrate), // of the video, roughly
     video: {
       stream: video.index,
       codec: video.codec_name,

@@ -13,7 +13,7 @@ const IDLE_MS = 90_000
 const START_TIMEOUT_MS = 30_000
 const canPause = process.platform !== 'win32'
 
-const BITRATES = [[480, 3], [720, 6], [1080, 12], [2160, 30]] // Mbit/s
+const BITRATES = [[480, 3], [720, 4], [1080, 8], [2160, 30]] // Mbit/s
 
 export const TONEMAP = [
   'zscale=t=linear:npl=100', 'format=gbrpf32le', 'zscale=p=bt709',
