@@ -197,13 +197,29 @@ function chooseSubtitles(track) {
   subtitles.select(track ? track.id : null)
 }
 
+function focusOption(element) {
+  const target = element.querySelector('[aria-checked="true"]') || element.querySelector('button')
+  if (target) target.focus()
+}
+
+// The columns scroll separately, so their rows do not line up: left and right switch columns.
+function movePanelFocus(key) {
+  const columns = [].slice.call(panel.value.querySelectorAll('.panel-column'))
+  const index = columns.findIndex((column) => column.contains(document.activeElement))
+  if (index === -1) return focusOption(panel.value)
+  if (key === 'up' || key === 'down') {
+    return moveFocus([].slice.call(columns[index].querySelectorAll('button')), key)
+  }
+  const next = columns[index + (key === 'left' ? -1 : 1)]
+  if (next) focusOption(next)
+}
+
 async function togglePanel() {
   panelOpen.value = !panelOpen.value
   showControls()
   await nextTick()
   if (panelOpen.value) {
-    const target = panel.value.querySelector('[aria-checked="true"]') || panel.value.querySelector('button')
-    if (target) target.focus()
+    focusOption(panel.value)
   } else if (settingsButton.value) {
     settingsButton.value.focus()
   }
@@ -280,7 +296,7 @@ function onKeydown(event) {
 
   showControls()
   const all = (element) => [].slice.call(element.querySelectorAll('button'))
-  if (panelOpen.value) return moveFocus(all(panel.value), key)
+  if (panelOpen.value) return movePanelFocus(key)
   if (key === 'down') {
     if (!onButton) buttons.value.querySelector('button').focus()
   } else if (key === 'up') {
